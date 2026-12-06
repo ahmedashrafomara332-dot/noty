@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
+import android.widget.Toast
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -67,7 +68,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun send(u: Uri) {
-        val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return
+        if (u.scheme == "http" || u.scheme == "https") {
+            Toast.makeText(this, "Downloading PDF...", Toast.LENGTH_SHORT).show()
+            Thread {
+                try {
+                    val c = java.net.URL(u.toString()).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 15000
+                    c.readTimeout = 30000
+                    c.instanceFollowRedirects = true
+                    val bytes = c.inputStream.use { it.readBytes() }
+                    runOnUiThread { push(bytes) }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Could not download the PDF", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        } else {
+            val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return
+            push(bytes)
+        }
+    }
+
+    private fun push(bytes: ByteArray) {
         val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
         web.evaluateJavascript("inkwellOpenPdf('$b64','document.pdf')", null)
     }
